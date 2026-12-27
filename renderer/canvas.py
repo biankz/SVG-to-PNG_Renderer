@@ -44,3 +44,40 @@ class Canvas:
         self.pixels[:] = bytes(color) * (
             self.width * self.height
         )
+
+    
+    def blend_pixel(
+        self,
+        x: int,
+        y: int,
+        color: Color,
+        opacity: float = 1.0
+    ):
+        if not self.in_bounds(x, y):
+            return
+
+        sr, sg, sb, sa = color
+        dr, dg, db, da = self.get_pixel(x, y)
+
+        sa = sa / 255 * max(0.0, min(1.0, opacity))
+        da = da / 255
+
+        out_alpha = sa + da * (1 - sa)
+
+        if out_alpha == 0:
+            return
+
+        out_red = (sr * sa + dr * da * (1 - sa)) / out_alpha
+        out_green = (sg * sa + dg * da * (1 - sa)) / out_alpha
+        out_blue = (sb * sa + db * da * (1 - sa)) / out_alpha
+
+        self.set_pixel(
+            x,
+            y,
+            (
+                round(out_red),
+                round(out_green),
+                round(out_blue),
+                round(out_alpha * 255)
+            )
+        )
