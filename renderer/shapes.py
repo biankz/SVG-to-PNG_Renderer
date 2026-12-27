@@ -1,6 +1,6 @@
 import math
 import warnings
-from parser.models import Rectangle, Group, Shape, Scene
+from parser.models import Rectangle, Circle, Group, Shape, Scene
 from .canvas import Canvas
 
 def draw_rectangle(canvas: Canvas, rect: Rectangle):
@@ -39,9 +39,49 @@ def draw_rectangle(canvas: Canvas, rect: Rectangle):
                     rect.style.opacity * rect.style.fill_opacity
                 )
 
+def draw_circle(canvas: Canvas, circle: Circle):
+    if circle.r <= 0:
+        return
+
+    if circle.style.fill is None:
+        return
+
+    left = max(0, math.floor(circle.cx - circle.r))
+    top = max(0, math.floor(circle.cy - circle.r))
+
+    right = min(
+        canvas.width,
+        math.ceil(circle.cx + circle.r)
+    )
+
+    bottom = min(
+        canvas.height,
+        math.ceil(circle.cy + circle.r)
+    )
+
+    radius_squared = circle.r ** 2
+
+    for y in range(top, bottom):
+        for x in range(left, right):
+
+            dx = x + 0.5 - circle.cx
+            dy = y + 0.5 - circle.cy
+
+            if dx ** 2 + dy ** 2 <= radius_squared:
+                canvas.blend_pixel(
+                    x,
+                    y,
+                    circle.style.fill,
+                    circle.style.opacity
+                    * circle.style.fill_opacity
+                )
+
 def render_shape(canvas: Canvas, shape: Shape):
     if isinstance(shape, Rectangle):
         draw_rectangle(canvas, shape)
+
+    elif isinstance(shape, Circle):
+        draw_circle(canvas, shape)
 
     elif isinstance(shape, Group):
 
