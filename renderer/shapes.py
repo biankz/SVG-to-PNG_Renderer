@@ -1,6 +1,6 @@
 import math
 import warnings
-from parser.models import Rectangle, Circle, Group, Shape, Scene
+from parser.models import Rectangle, Circle, Ellipse, Group, Shape, Scene
 from .canvas import Canvas
 
 def draw_rectangle(canvas: Canvas, rect: Rectangle):
@@ -76,12 +76,57 @@ def draw_circle(canvas: Canvas, circle: Circle):
                     * circle.style.fill_opacity
                 )
 
+def draw_ellipse(canvas: Canvas, ellipse: Ellipse):
+    if ellipse.rx <= 0 or ellipse.ry <= 0:
+        return
+
+    if ellipse.style.fill is None:
+        return
+
+    left = max(0, math.floor(ellipse.cx - ellipse.rx))
+    top = max(0, math.floor(ellipse.cy - ellipse.ry))
+
+    right = min(
+        canvas.width,
+        math.ceil(ellipse.cx + ellipse.rx)
+    )
+
+    bottom = min(
+        canvas.height,
+        math.ceil(ellipse.cy + ellipse.ry)
+    )
+
+    rx_squared = ellipse.rx ** 2
+    ry_squared = ellipse.ry ** 2
+
+    for y in range(top, bottom):
+        for x in range(left, right):
+
+            dx = x + 0.5 - ellipse.cx
+            dy = y + 0.5 - ellipse.cy
+
+            if (
+                dx ** 2 / rx_squared
+                + dy ** 2 / ry_squared
+                <= 1
+            ):
+                canvas.blend_pixel(
+                    x,
+                    y,
+                    ellipse.style.fill,
+                    ellipse.style.opacity
+                    * ellipse.style.fill_opacity
+                )
+
 def render_shape(canvas: Canvas, shape: Shape):
     if isinstance(shape, Rectangle):
         draw_rectangle(canvas, shape)
 
     elif isinstance(shape, Circle):
         draw_circle(canvas, shape)
+
+    elif isinstance(shape, Ellipse):
+        draw_ellipse(canvas, shape)
 
     elif isinstance(shape, Group):
 
