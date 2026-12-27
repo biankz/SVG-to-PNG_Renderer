@@ -1,5 +1,6 @@
 from parser.models import Color
-
+import struct
+import zlib
 class Canvas:
     def __init__(
         self,
@@ -45,7 +46,7 @@ class Canvas:
             self.width * self.height
         )
 
-    
+
     def blend_pixel(
         self,
         x: int,
@@ -81,3 +82,47 @@ class Canvas:
                 round(out_alpha * 255)
             )
         )
+
+    @staticmethod
+    def png_chunk(chunk_type: bytes, data: bytes) -> bytes:
+        checksum = zlib.crc32(chunk_type + data)
+
+        return (
+            struct.pack(">I", len(data))
+            + chunk_type
+            + data
+            + struct.pack(">I", checksum)
+        )
+   
+    def save_png(self, filename: str):
+        signature = b"\x89PNG\r\n\x1a\n"
+
+        header = struct.pack(
+            ">IIBBBBB",
+            self.width,
+            self.height,
+            8, # Bit depth
+            6, # Color type: RGBA
+            0, # Compression method
+            0, # Filter method
+            0 # Interlace method
+        )
+
+        raw_data = bytearray()
+        stride = self.width * 4
+
+        for y in range(self.height):
+            raw_data.append(0)
+
+            start = y * stride
+            end = start + stride
+
+            raw_data.extend(self.pixels[start:end])
+
+        compressed_data = zlib.compress(raw_data)
+
+        with open(filename, "wb") as file:
+            file.write(signature)
+            file.write(self.png_chunk(b"IHDR", header))
+            file.write(self.png_chunk(b"IDAT", compressed_data))
+            file.write(self.png_chunk(b"IEND", b""))
