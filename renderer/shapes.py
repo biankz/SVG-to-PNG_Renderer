@@ -1,5 +1,6 @@
 import math
-from parser.models import Rectangle
+import warnings
+from parser.models import Rectangle, Group, Shape, Scene
 from .canvas import Canvas
 
 def draw_rectangle(canvas: Canvas, rect: Rectangle):
@@ -37,3 +38,41 @@ def draw_rectangle(canvas: Canvas, rect: Rectangle):
                     rect.style.fill,
                     rect.style.opacity * rect.style.fill_opacity
                 )
+
+def render_shape(canvas: Canvas, shape: Shape):
+    if isinstance(shape, Rectangle):
+        draw_rectangle(canvas, shape)
+
+    elif isinstance(shape, Group):
+
+        if shape.style.opacity == 1.0:
+            for child in shape.children:
+                render_shape(canvas, child)
+
+        else:
+            layer = Canvas(canvas.width, canvas.height)
+
+            for child in shape.children:
+                render_shape(layer, child)
+
+            for y in range(canvas.height):
+                for x in range(canvas.width):
+                    canvas.blend_pixel(
+                        x,
+                        y,
+                        layer.get_pixel(x, y),
+                        shape.style.opacity
+                    )
+
+    else:
+        warnings.warn(
+            f"Unsupported shape: {type(shape).__name__}"
+        )
+    
+def render_scene(scene: Scene) -> Canvas:
+    canvas = Canvas(scene.width, scene.height)
+
+    for shape in scene.shapes:
+        render_shape(canvas, shape)
+
+    return canvas
