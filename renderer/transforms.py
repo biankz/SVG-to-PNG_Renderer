@@ -1,5 +1,5 @@
 import math
-
+import re
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
@@ -85,3 +85,142 @@ class Matrix:
         return Matrix(
             b=math.tan(math.radians(angle))
         )
+
+TRANSFORM_PATTERN = re.compile(
+    r"([a-zA-Z]+)\s*\(([^()]*)\)"
+)
+
+NUMBER_PATTERN = (
+    r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
+    r"(?:[eE][+-]?\d+)?"
+)
+
+def parse_transform_arguments(value: str) -> list[float]:
+    value = value.strip()
+
+    if not value:
+        return []
+
+    pattern = (
+        NUMBER_PATTERN
+        + r"(?:(?:\s*,\s*|\s+)"
+        + NUMBER_PATTERN
+        + r")*"
+    )
+
+    if not re.fullmatch(pattern, value):
+        raise ValueError(
+            f"Invalid transform arguments: {value}"
+        )
+
+    numbers = [
+        float(number)
+        for number in re.findall(NUMBER_PATTERN, value)
+    ]
+
+    if not all(math.isfinite(n) for n in numbers):
+        raise ValueError("Non-finite transform argument")
+
+    return numbers
+
+def create_transform(
+    name: str,
+    args: list[float]
+) -> Matrix:
+
+    if name == "translate":
+        if len(args) == 1:
+            return Matrix.translation(args[0])
+
+        if len(args) == 2:
+            return Matrix.translation(args[0], args[1])
+
+    elif name == "scale":
+        if len(args) == 1:
+            return Matrix.scaling(args[0])
+
+        if len(args) == 2:
+            return Matrix.scaling(args[0], args[1])
+
+    elif name == "rotate":
+        if len(args) == 1:
+            return Matrix.rotation(args[0])
+
+        if len(args) == 3:
+            angle, cx, cy = args
+
+            return (
+                Matrix.translation(cx, cy)
+                @ Matrix.rotation(angle)
+                @ Matrix.translation(-cx, -cy)
+            )
+
+    elif name == "skewX":
+        if len(args) == 1:
+            return Matrix.skew_x(args[0])
+
+    elif name == "skewY":
+        if len(args) == 1:
+            return Matrix.skew_y(args[0])
+
+    elif name == "matrix":
+        if len(args) == 6:
+            return Matrix(*args)
+
+    else:
+        raise ValueError(
+            f"Unsupported transformation: {name}"
+        )
+
+    raise ValueError(
+        f"Invalid arguments for transformation: {name}"
+    )
+
+def parse_transform(value: str | None) -> Matrix:
+    result = Matrix()
+
+    if value is None:
+        return result
+
+    value = value.strip()
+
+    if not value or value == "none":
+        return result
+
+    position = 0
+
+    for match in TRANSFORM_PATTERN.finditer(value):
+
+        separator = value[position:match.start()]
+
+        if position == 0:
+            valid_separator = not separator.strip()
+        else:
+            valid_separator = re.fullmatch(
+                r"\s*,?\s*",
+                separator
+            ) is not None
+
+        if not valid_separator:
+            raise ValueError(
+                f"Invalid transform syntax: {value}"
+            )
+
+        name = match.group(1)
+
+        args = parse_transform_arguments(
+            match.group(2)
+        )
+
+        matrix = create_transform(name, args)
+
+        result = result @ matrix
+
+        position = match.end()
+
+    if position == 0 or value[position:].strip():
+        raise ValueError(
+            f"Invalid transform syntax: {value}"
+        )
+
+    return result
