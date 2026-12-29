@@ -1,6 +1,6 @@
 import math
 import warnings
-from parser.models import Rectangle, Circle, Ellipse, Line, Group, Shape, Scene
+from parser.models import Rectangle, Circle, Ellipse, Line, Group, Polyline, Shape, Scene
 from .canvas import Canvas
 
 def draw_rectangle(canvas: Canvas, rect: Rectangle):
@@ -119,7 +119,7 @@ def draw_ellipse(canvas: Canvas, ellipse: Ellipse):
                 )
 
 
-def draw_line(canvas: Canvas, line: Line):
+def line_pixels(canvas: Canvas, line: Line):
     if line.style.stroke is None:
         return
 
@@ -179,14 +179,53 @@ def draw_line(canvas: Canvas, line: Line):
             )
 
             if distance_squared <= half_width ** 2:
-                canvas.blend_pixel(
-                    x,
-                    y,
-                    line.style.stroke,
-                    line.style.opacity
-                    * line.style.stroke_opacity
-                )
+                if distance_squared <= half_width ** 2:
+                    yield x, y
 
+def draw_line(canvas: Canvas, line: Line):
+    for x, y in line_pixels(canvas, line):
+        canvas.blend_pixel(
+            x,
+            y,
+            line.style.stroke,
+            line.style.opacity
+            * line.style.stroke_opacity
+        )
+
+def draw_polyline(canvas: Canvas, polyline: Polyline):
+    if len(polyline.points) < 2:
+        return
+
+    if polyline.style.stroke is None:
+        return
+
+    if polyline.style.stroke_width <= 0:
+        return
+
+    pixels = set()
+
+    for i in range(len(polyline.points) - 1):
+        x1, y1 = polyline.points[i]
+        x2, y2 = polyline.points[i + 1]
+
+        line = Line(
+            x1=x1,
+            y1=y1,
+            x2=x2,
+            y2=y2,
+            style=polyline.style
+        )
+
+        pixels.update(line_pixels(canvas, line))
+
+    for x, y in pixels:
+        canvas.blend_pixel(
+            x,
+            y,
+            polyline.style.stroke,
+            polyline.style.opacity
+            * polyline.style.stroke_opacity
+        )
 
 def render_shape(canvas: Canvas, shape: Shape):
     if isinstance(shape, Rectangle):
@@ -200,6 +239,9 @@ def render_shape(canvas: Canvas, shape: Shape):
 
     elif isinstance(shape, Line):
         draw_line(canvas, shape)
+
+    elif isinstance(shape, Polyline):
+        draw_polyline(canvas, shape)
 
     elif isinstance(shape, Group):
 

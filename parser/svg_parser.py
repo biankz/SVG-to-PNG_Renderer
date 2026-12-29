@@ -13,6 +13,7 @@ from .models import (
     Circle,
     Ellipse,
     Line,
+    Polyline,
     Group
 )
 from .units import parse_length
@@ -98,6 +99,32 @@ class SVGParser:
 
         return tuple(numbers)
 
+    @staticmethod
+    def parse_points(value: str) -> list[tuple[float, float]]:
+        value = value.strip()
+
+        if not value:
+            return []
+
+        numbers = [
+            float(number)
+            for number in re.split(r"[\s,]+", value)
+        ]
+
+        if len(numbers) % 2 != 0:
+            raise ValueError(
+                "Points must contain pairs of coordinates"
+            )
+
+        if not all(math.isfinite(n) for n in numbers):
+            raise ValueError("Invalid point coordinates")
+
+        return [
+            (numbers[i], numbers[i + 1])
+            for i in range(0, len(numbers), 2)
+        ]
+
+
     def parse_style(self, element, inherited):
         style = replace(inherited)
 
@@ -181,7 +208,7 @@ class SVGParser:
         if tag in ("defs", "title", "desc", "metadata"):
             return None
 
-        if tag not in ("g", "rect", "circle", "ellipse", "line"):
+        if tag not in ("g", "rect", "circle", "ellipse", "line", "polyline"):
             warnings.warn(f"Unsupported SVG element: {tag}")
             return None
 
@@ -266,6 +293,14 @@ class SVGParser:
                 y1=vertical("y1"),
                 x2=horizontal("x2"),
                 y2=vertical("y2"),
+                **common
+            )
+
+        if tag == "polyline":
+            return Polyline(
+                points=self.parse_points(
+                    element.get("points", "")
+                ),
                 **common
             )
 

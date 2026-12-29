@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="300" height="200">
+
+    <polyline
+        points="20,80 70,20 120,80 170,20 220,80"
+        fill="none"
+        stroke="blue"
+        stroke-width="5"/>
+
+    <polyline
+        points="20,120 80,120 80,180 160,180 160,120 280,120"
+        fill="none"
+        stroke="red"
+        stroke-width="8"
+        opacity="0.5"/>
+
+</svg>
