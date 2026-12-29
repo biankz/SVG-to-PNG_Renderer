@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="320" height="240">
+
+    <rect x="20" y="20"
+          width="120" height="80"
+          fill="red"
+          stroke="black"
+          stroke-width="8"/>
+
+    <circle cx="235" cy="60" r="40"
+            fill="none"
+            stroke="blue"
+            stroke-width="10"/>
+
+    <ellipse cx="80" cy="175"
+             rx="60" ry="35"
+             fill="yellow"
+             stroke="green"
+             stroke-width="6"/>
+
+    <rect x="180" y="135"
+          width="110" height="80"
+          fill="orange"
+          stroke="purple"
+          stroke-width="12"
+          opacity="0.5"/>
+
+</svg>

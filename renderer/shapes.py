@@ -2,8 +2,9 @@ import math
 import warnings
 from parser.models import Rectangle, Circle, Ellipse, Line, Group, Polyline, Shape, Scene, Polygon, Color
 from .canvas import Canvas
+from dataclasses import replace
 
-def draw_rectangle(canvas: Canvas, rect: Rectangle):
+def draw_rectangle_fill(canvas: Canvas, rect: Rectangle):
     if rect.width <= 0 or rect.height <= 0:
         return
 
@@ -39,7 +40,58 @@ def draw_rectangle(canvas: Canvas, rect: Rectangle):
                     rect.style.opacity * rect.style.fill_opacity
                 )
 
-def draw_circle(canvas: Canvas, circle: Circle):
+
+def draw_rectangle_stroke(canvas: Canvas, rect: Rectangle):
+    style = rect.style
+
+    if style.stroke is None or style.stroke_width <= 0:
+        return
+
+    if rect.width <= 0 or rect.height <= 0:
+        return
+
+    half = style.stroke_width / 2
+
+    outer_left = rect.x - half
+    outer_top = rect.y - half
+    outer_right = rect.x + rect.width + half
+    outer_bottom = rect.y + rect.height + half
+
+    inner_left = rect.x + half
+    inner_top = rect.y + half
+    inner_right = rect.x + rect.width - half
+    inner_bottom = rect.y + rect.height - half
+
+    for y in range(
+        max(0, math.floor(outer_top)),
+        min(canvas.height, math.ceil(outer_bottom))
+    ):
+        for x in range(
+            max(0, math.floor(outer_left)),
+            min(canvas.width, math.ceil(outer_right))
+        ):
+            px = x + 0.5
+            py = y + 0.5
+
+            inside_outer = (
+                outer_left <= px < outer_right
+                and outer_top <= py < outer_bottom
+            )
+
+            inside_inner = (
+                inner_left <= px < inner_right
+                and inner_top <= py < inner_bottom
+            )
+
+            if inside_outer and not inside_inner:
+                canvas.blend_pixel(
+                    x,
+                    y,
+                    style.stroke,
+                    style.opacity * style.stroke_opacity
+                )
+
+def draw_circle_fill(canvas: Canvas, circle: Circle):
     if circle.r <= 0:
         return
 
@@ -76,7 +128,52 @@ def draw_circle(canvas: Canvas, circle: Circle):
                     * circle.style.fill_opacity
                 )
 
-def draw_ellipse(canvas: Canvas, ellipse: Ellipse):
+def draw_circle_stroke(canvas: Canvas, circle: Circle):
+    style = circle.style
+
+    if style.stroke is None or style.stroke_width <= 0:
+        return
+
+    if circle.r <= 0:
+        return
+
+    half = style.stroke_width / 2
+
+    outer_radius = circle.r + half
+    inner_radius = max(0, circle.r - half)
+
+    outer_squared = outer_radius ** 2
+    inner_squared = inner_radius ** 2
+
+    left = max(0, math.floor(circle.cx - outer_radius))
+    right = min(
+        canvas.width,
+        math.ceil(circle.cx + outer_radius)
+    )
+
+    top = max(0, math.floor(circle.cy - outer_radius))
+    bottom = min(
+        canvas.height,
+        math.ceil(circle.cy + outer_radius)
+    )
+
+    for y in range(top, bottom):
+        for x in range(left, right):
+
+            dx = x + 0.5 - circle.cx
+            dy = y + 0.5 - circle.cy
+
+            distance_squared = dx ** 2 + dy ** 2
+
+            if inner_squared <= distance_squared <= outer_squared:
+                canvas.blend_pixel(
+                    x,
+                    y,
+                    style.stroke,
+                    style.opacity * style.stroke_opacity
+                )
+
+def draw_ellipse_fill(canvas: Canvas, ellipse: Ellipse):
     if ellipse.rx <= 0 or ellipse.ry <= 0:
         return
 
@@ -118,6 +215,183 @@ def draw_ellipse(canvas: Canvas, ellipse: Ellipse):
                     * ellipse.style.fill_opacity
                 )
 
+def draw_ellipse_stroke(canvas: Canvas, ellipse: Ellipse):
+    style = ellipse.style
+
+    if style.stroke is None or style.stroke_width <= 0:
+        return
+
+    if ellipse.rx <= 0 or ellipse.ry <= 0:
+        return
+
+    half_width = style.stroke_width / 2
+
+    max_radius = max(ellipse.rx, ellipse.ry)
+
+    segments = max(
+        16,
+        math.ceil(
+            math.pi * math.sqrt(max_radius / 0.2)
+        )
+    )
+
+    points = []
+
+    for i in range(segments):
+        angle = 2 * math.pi * i / segments
+
+        x = ellipse.cx + ellipse.rx * math.cos(angle)
+        y = ellipse.cy + ellipse.ry * math.sin(angle)
+
+        points.append((x, y))
+
+    pixels = set()
+
+    for i in range(len(points)):
+        x1, y1 = points[i]
+        x2, y2 = points[(i + 1) % len(points)]
+
+        pixels.update(
+            round_segment_pixels(
+                canvas,
+                x1, y1,
+                x2, y2,
+                half_width
+            )
+        )
+
+    for x, y in pixels:
+        canvas.blend_pixel(
+            x,
+            y,
+            style.stroke,
+            style.opacity * style.stroke_opacity
+        )
+
+def round_segment_pixels(
+    canvas: Canvas,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    half_width: float
+):
+    dx = x2 - x1
+    dy = y2 - y1
+
+    length_squared = dx ** 2 + dy ** 2
+
+    left = max(
+        0, math.floor(min(x1, x2) - half_width)
+    )
+    right = min(
+        canvas.width,
+        math.ceil(max(x1, x2) + half_width)
+    )
+
+    top = max(
+        0, math.floor(min(y1, y2) - half_width)
+    )
+    bottom = min(
+        canvas.height,
+        math.ceil(max(y1, y2) + half_width)
+    )
+
+    for y in range(top, bottom):
+        for x in range(left, right):
+
+            px = x + 0.5
+            py = y + 0.5
+
+            if length_squared == 0:
+                t = 0
+            else:
+                t = (
+                    (px - x1) * dx
+                    + (py - y1) * dy
+                ) / length_squared
+
+                t = max(0, min(1, t))
+
+            closest_x = x1 + t * dx
+            closest_y = y1 + t * dy
+
+            distance_squared = (
+                (px - closest_x) ** 2
+                + (py - closest_y) ** 2
+            )
+
+            if distance_squared <= half_width ** 2:
+                yield x, y
+
+def draw_fill_and_stroke(
+    canvas: Canvas,
+    shape: Shape,
+    fill_function,
+    stroke_function
+):
+    style = shape.style
+
+    if style.opacity <= 0:
+        return
+
+    has_fill = style.fill is not None
+
+    has_stroke = (
+        style.stroke is not None
+        and style.stroke_width > 0
+    )
+
+    if has_fill and has_stroke and style.opacity < 1:
+        layer = Canvas(canvas.width, canvas.height)
+
+        opaque_shape = replace(
+            shape,
+            style=replace(style, opacity=1.0)
+        )
+
+        fill_function(layer, opaque_shape)
+        stroke_function(layer, opaque_shape)
+
+        for y in range(canvas.height):
+            for x in range(canvas.width):
+                canvas.blend_pixel(
+                    x,
+                    y,
+                    layer.get_pixel(x, y),
+                    style.opacity
+                )
+
+    else:
+        if has_fill:
+            fill_function(canvas, shape)
+
+        if has_stroke:
+            stroke_function(canvas, shape)
+
+def draw_rectangle(canvas: Canvas, rect: Rectangle):
+    draw_fill_and_stroke(
+        canvas,
+        rect,
+        draw_rectangle_fill,
+        draw_rectangle_stroke
+    )
+
+def draw_circle(canvas: Canvas, circle: Circle):
+    draw_fill_and_stroke(
+        canvas,
+        circle,
+        draw_circle_fill,
+        draw_circle_stroke
+    )
+
+def draw_ellipse(canvas: Canvas, ellipse: Ellipse):
+    draw_fill_and_stroke(
+        canvas,
+        ellipse,
+        draw_ellipse_fill,
+        draw_ellipse_stroke
+    )
 
 def line_pixels(canvas: Canvas, line: Line):
     if line.style.stroke is None:
