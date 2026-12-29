@@ -12,7 +12,8 @@ from .models import (
     Rectangle,
     Circle,
     Ellipse,
-    Group,
+    Line,
+    Group
 )
 from .units import parse_length
 from .colors import parse_color
@@ -180,7 +181,7 @@ class SVGParser:
         if tag in ("defs", "title", "desc", "metadata"):
             return None
 
-        if tag not in ("g", "rect", "circle", "ellipse"):
+        if tag not in ("g", "rect", "circle", "ellipse", "line"):
             warnings.warn(f"Unsupported SVG element: {tag}")
             return None
 
@@ -258,5 +259,14 @@ class SVGParser:
                     group.children.append(shape)
 
             return group
+
+        if tag == "line":
+            return Line(
+                x1=horizontal("x1"),
+                y1=vertical("y1"),
+                x2=horizontal("x2"),
+                y2=vertical("y2"),
+                **common
+            )
 
         return None

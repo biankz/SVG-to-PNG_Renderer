@@ -37,6 +37,13 @@ class Ellipse(Shape):
     ry: float = 0
 
 @dataclass
+class Line(Shape):
+    x1: float = 0.0
+    y1: float = 0.0
+    x2: float = 0.0
+    y2: float = 0.0
+
+@dataclass
 class Group(Shape):
     children: list[Shape] = field(default_factory=list)
 
