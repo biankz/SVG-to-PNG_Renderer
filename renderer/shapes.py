@@ -691,17 +691,56 @@ def draw_transformed_shape(
                     style.opacity
                 )
 
-def render_shape(canvas: Canvas, shape: Shape):
-    if not isinstance(shape, Group) and shape.transform:
-        matrix = parse_transform(shape.transform)
+def render_shape(
+    canvas: Canvas,
+    shape: Shape,
+    parent_matrix: Matrix | None = None
+):
+    if parent_matrix is None:
+        parent_matrix = Matrix()
 
-        if matrix != Matrix():
-            draw_transformed_shape(
-                canvas,
-                shape,
-                matrix
-            )
+    local_matrix = parse_transform(shape.transform)
+
+    matrix = parent_matrix @ local_matrix
+
+    if matrix.determinant() == 0:
+        return
+
+    if isinstance(shape, Group):
+
+        if shape.style.opacity <= 0:
             return
+
+        if shape.style.opacity == 1.0:
+
+            for child in shape.children:
+                render_shape(canvas, child, matrix)
+
+        else:
+            layer = Canvas(canvas.width, canvas.height)
+
+            for child in shape.children:
+                render_shape(layer, child, matrix)
+
+            for y in range(canvas.height):
+                for x in range(canvas.width):
+
+                    canvas.blend_pixel(
+                        x,
+                        y,
+                        layer.get_pixel(x, y),
+                        shape.style.opacity
+                    )
+
+        return
+
+    if matrix != Matrix():
+        draw_transformed_shape(
+            canvas,
+            shape,
+            matrix
+        )
+        return
 
     if isinstance(shape, Rectangle):
         draw_rectangle(canvas, shape)
@@ -720,27 +759,6 @@ def render_shape(canvas: Canvas, shape: Shape):
 
     elif isinstance(shape, Polygon):
         draw_polygon(canvas, shape)
-
-    elif isinstance(shape, Group):
-
-        if shape.style.opacity == 1.0:
-            for child in shape.children:
-                render_shape(canvas, child)
-
-        else:
-            layer = Canvas(canvas.width, canvas.height)
-
-            for child in shape.children:
-                render_shape(layer, child)
-
-            for y in range(canvas.height):
-                for x in range(canvas.width):
-                    canvas.blend_pixel(
-                        x,
-                        y,
-                        layer.get_pixel(x, y),
-                        shape.style.opacity
-                    )
 
     else:
         warnings.warn(
