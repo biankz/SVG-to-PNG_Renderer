@@ -3,7 +3,7 @@ import warnings
 from parser.models import Rectangle, Circle, Ellipse, Line, Group, Polyline, Shape, Scene, Polygon, Color, Style
 from .canvas import Canvas
 from dataclasses import replace
-from .transforms import Matrix, parse_transform
+from .transforms import Matrix, parse_transform, viewbox_matrix
 from .geometry import (
     transform_points,
     shape_outline,
@@ -1006,7 +1006,23 @@ def draw_point_shape(
 def render_scene(scene: Scene) -> Canvas:
     canvas = Canvas(scene.width, scene.height)
 
+    viewport = viewbox_matrix(
+        scene.width,
+        scene.height,
+        scene.view_box,
+        scene.preserve_aspect_ratio
+    )
+
+    root_matrix = (
+        parse_transform(scene.root_transform)
+        @ viewport
+    )
+
     for shape in scene.shapes:
-        render_shape(canvas, shape)
+        render_shape(
+            canvas,
+            shape,
+            root_matrix
+        )
 
     return canvas

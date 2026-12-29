@@ -60,14 +60,16 @@ class SVGParser:
             width=width,
             height=height,
             view_box=view_box,
+            preserve_aspect_ratio=root.get(
+                "preserveAspectRatio",
+                "xMidYMid meet"
+            ),
+            root_transform=root.get("transform", "")
         )
 
         root_style = self.parse_style(root, Style())
 
-        root_group = Group(
-            style=root_style,
-            transform=root.get("transform", "")
-        )
+        root_group = Group(style=root_style)
 
         for element in root:
             shape = self.parse_element(element, root_style)

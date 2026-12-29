@@ -224,3 +224,90 @@ def parse_transform(value: str | None) -> Matrix:
         )
 
     return result
+
+def viewbox_matrix(
+    width: int,
+    height: int,
+    view_box: tuple[float, float, float, float] | None,
+    preserve_aspect_ratio: str = "xMidYMid meet"
+) -> Matrix:
+
+    if view_box is None:
+        return Matrix()
+
+    min_x, min_y, vb_width, vb_height = view_box
+
+    if vb_width <= 0 or vb_height <= 0:
+        raise ValueError("Invalid viewBox dimensions")
+
+    sx = width / vb_width
+    sy = height / vb_height
+
+    parts = preserve_aspect_ratio.strip().split()
+
+    if not parts:
+        raise ValueError("Invalid preserveAspectRatio")
+
+    alignment = parts[0]
+    mode = parts[1] if len(parts) == 2 else "meet"
+
+    if len(parts) > 2 or mode not in ("meet", "slice"):
+        raise ValueError("Invalid preserveAspectRatio")
+
+    if alignment == "none":
+        return (
+            Matrix.scaling(sx, sy)
+            @ Matrix.translation(-min_x, -min_y)
+        )
+
+    valid_alignments = {
+        "xMinYMin",
+        "xMidYMin",
+        "xMaxYMin",
+        "xMinYMid",
+        "xMidYMid",
+        "xMaxYMid",
+        "xMinYMax",
+        "xMidYMax",
+        "xMaxYMax"
+    }
+
+    if alignment not in valid_alignments:
+        raise ValueError(
+            f"Invalid alignment: {alignment}"
+        )
+
+    if mode == "meet":
+        scale = min(sx, sy)
+    else:
+        scale = max(sx, sy)
+
+    scaled_width = vb_width * scale
+    scaled_height = vb_height * scale
+
+    remaining_x = width - scaled_width
+    remaining_y = height - scaled_height
+
+    x_alignment = alignment[:4]
+    y_alignment = alignment[4:]
+
+    x_factors = {
+        "xMin": 0.0,
+        "xMid": 0.5,
+        "xMax": 1.0
+    }
+
+    y_factors = {
+        "YMin": 0.0,
+        "YMid": 0.5,
+        "YMax": 1.0
+    }
+
+    offset_x = remaining_x * x_factors[x_alignment]
+    offset_y = remaining_y * y_factors[y_alignment]
+
+    return (
+        Matrix.translation(offset_x, offset_y)
+        @ Matrix.scaling(scale)
+        @ Matrix.translation(-min_x, -min_y)
+    )

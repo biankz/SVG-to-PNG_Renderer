@@ -68,3 +68,5 @@ class Scene:
     height: int
     view_box: tuple[float, float, float, float] | None = None
     shapes: list[Shape] = field(default_factory=list)
+    preserve_aspect_ratio: str = "xMidYMid meet"
+    root_transform: str = ""
