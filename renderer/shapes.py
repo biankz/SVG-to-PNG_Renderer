@@ -3,6 +3,12 @@ import warnings
 from parser.models import Rectangle, Circle, Ellipse, Line, Group, Polyline, Shape, Scene, Polygon, Color, Style
 from .canvas import Canvas
 from dataclasses import replace
+from .transforms import Matrix, parse_transform
+from .geometry import (
+    transform_points,
+    shape_outline,
+    stroke_regions
+)
 
 def draw_rectangle_fill(canvas: Canvas, rect: Rectangle):
     if rect.width <= 0 or rect.height <= 0:
@@ -581,7 +587,122 @@ def fill_polygon(
     for x, y in polygon_pixels(canvas, points):
         canvas.blend_pixel(x, y, color, opacity)
 
+def draw_transformed_shape(
+    canvas: Canvas,
+    shape: Shape,
+    matrix: Matrix
+):
+    style = shape.style
+
+    if style.opacity <= 0:
+        return
+
+    if matrix.determinant() == 0:
+        return
+
+    scale = math.hypot(
+        matrix.a,
+        matrix.b,
+        matrix.c,
+        matrix.d
+    )
+
+    points, closed = shape_outline(shape, scale)
+
+    if len(points) < 2:
+        return
+
+    has_fill = (
+        style.fill is not None
+        and not isinstance(shape, Line)
+        and len(points) >= 3
+    )
+
+    has_stroke = (
+        style.stroke is not None
+        and style.stroke_width > 0
+    )
+
+    if has_fill and has_stroke and style.opacity < 1:
+        target = Canvas(canvas.width, canvas.height)
+        opacity = 1.0
+    else:
+        target = canvas
+        opacity = style.opacity
+
+    # Transform and render the fill
+    if has_fill:
+
+        transformed = transform_points(
+            points,
+            matrix
+        )
+
+        fill_polygon(
+            target,
+            transformed,
+            style.fill,
+            style.fill_opacity * opacity
+        )
+
+    # Transform and render the stroke
+    if has_stroke:
+        stroke_style = style
+
+        if isinstance(shape, (Circle, Ellipse)):
+            stroke_style = replace(
+                style,
+                stroke_linejoin="round"
+            )
+
+        pixels = set()
+
+        for region in stroke_regions(
+            points,
+            stroke_style,
+            closed,
+            scale
+        ):
+            transformed = transform_points(
+                region,
+                matrix
+            )
+
+            pixels.update(
+                polygon_pixels(target, transformed)
+            )
+
+        for x, y in pixels:
+            target.blend_pixel(
+                x,
+                y,
+                style.stroke,
+                style.stroke_opacity * opacity
+            )
+
+    # Apply overall shape opacity
+    if target is not canvas:
+        for y in range(canvas.height):
+            for x in range(canvas.width):
+                canvas.blend_pixel(
+                    x,
+                    y,
+                    target.get_pixel(x, y),
+                    style.opacity
+                )
+
 def render_shape(canvas: Canvas, shape: Shape):
+    if not isinstance(shape, Group) and shape.transform:
+        matrix = parse_transform(shape.transform)
+
+        if matrix != Matrix():
+            draw_transformed_shape(
+                canvas,
+                shape,
+                matrix
+            )
+            return
+
     if isinstance(shape, Rectangle):
         draw_rectangle(canvas, shape)
 

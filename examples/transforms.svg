@@ -1,0 +1,31 @@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="320" height="240">
+
+    <rect x="10" y="10"
+          width="70" height="40"
+          fill="red"
+          stroke="black"
+          stroke-width="3"
+          transform="translate(20,25)"/>
+
+    <rect x="130" y="40"
+          width="80" height="40"
+          fill="blue"
+          stroke="black"
+          stroke-width="5"
+          transform="rotate(35,170,60)"/>
+
+    <circle cx="50" cy="175" r="25"
+            fill="green"
+            stroke="black"
+            stroke-width="6"
+            transform="translate(15,0) scale(1.6,1)"/>
+
+    <polygon points="0,0 60,0 30,60"
+             fill="orange"
+             stroke="black"
+             stroke-width="4"
+             transform="translate(190,130) skewX(25)"/>
+
+</svg>
