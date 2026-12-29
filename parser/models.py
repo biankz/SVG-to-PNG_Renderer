@@ -11,6 +11,8 @@ class Style:
     fill_opacity: float = 1.0
     stroke_opacity: float = 1.0
     stroke_linecap: str = "butt"
+    stroke_linejoin: str = "miter"
+    stroke_miterlimit: float = 4.0
 
 @dataclass(kw_only=True)
 class Shape:

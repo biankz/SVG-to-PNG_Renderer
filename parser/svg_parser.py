@@ -172,6 +172,30 @@ class SVGParser:
 
                 style.stroke_linecap = value
 
+        if "stroke-linejoin" in properties:
+            value = properties["stroke-linejoin"].strip().lower()
+
+            if value != "inherit":
+                if value not in ("miter", "round", "bevel"):
+                    raise ValueError(
+                        f"Invalid stroke-linejoin: {value}"
+                    )
+
+                style.stroke_linejoin = value
+
+        if "stroke-miterlimit" in properties:
+            value = properties["stroke-miterlimit"].strip()
+
+            if value != "inherit":
+                limit = float(value)
+
+                if not math.isfinite(limit) or limit < 1:
+                    raise ValueError(
+                        "Stroke miter limit must be at least 1"
+                    )
+
+                style.stroke_miterlimit = limit
+
         for attribute in (
             "opacity",
             "fill-opacity",

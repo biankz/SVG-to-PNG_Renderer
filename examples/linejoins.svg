@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="360" height="240">
+
+    <g fill="none"
+       stroke="blue"
+       stroke-width="14">
+
+        <polyline
+            points="20,100 60,25 100,100"
+            stroke-linejoin="miter"/>
+
+        <polyline
+            points="140,100 180,25 220,100"
+            stroke-linejoin="round"/>
+
+        <polyline
+            points="260,100 300,25 340,100"
+            stroke-linejoin="bevel"/>
+
+    </g>
+
+    <g fill="none"
+       stroke="red"
+       stroke-width="12"
+       stroke-linejoin="miter">
+
+        <polyline
+            points="30,220 65,140 100,220"
+            stroke-miterlimit="4"/>
+
+        <polyline
+            points="140,220 175,140 210,220"
+            stroke-miterlimit="1"/>
+
+    </g>
+
+    <rect x="270" y="150"
+          width="60" height="60"
+          fill="none"
+          stroke="green"
+          stroke-width="14"
+          stroke-linejoin="round"/>
+
+</svg>

@@ -1,6 +1,6 @@
 import math
 import warnings
-from parser.models import Rectangle, Circle, Ellipse, Line, Group, Polyline, Shape, Scene, Polygon, Color
+from parser.models import Rectangle, Circle, Ellipse, Line, Group, Polyline, Shape, Scene, Polygon, Color, Style
 from .canvas import Canvas
 from dataclasses import replace
 
@@ -40,7 +40,6 @@ def draw_rectangle_fill(canvas: Canvas, rect: Rectangle):
                     rect.style.opacity * rect.style.fill_opacity
                 )
 
-
 def draw_rectangle_stroke(canvas: Canvas, rect: Rectangle):
     style = rect.style
 
@@ -50,46 +49,27 @@ def draw_rectangle_stroke(canvas: Canvas, rect: Rectangle):
     if rect.width <= 0 or rect.height <= 0:
         return
 
-    half = style.stroke_width / 2
+    points = [
+        (rect.x, rect.y),
+        (rect.x + rect.width, rect.y),
+        (rect.x + rect.width, rect.y + rect.height),
+        (rect.x, rect.y + rect.height)
+    ]
 
-    outer_left = rect.x - half
-    outer_top = rect.y - half
-    outer_right = rect.x + rect.width + half
-    outer_bottom = rect.y + rect.height + half
+    pixels = stroke_path_pixels(
+        canvas,
+        points,
+        style,
+        closed=True
+    )
 
-    inner_left = rect.x + half
-    inner_top = rect.y + half
-    inner_right = rect.x + rect.width - half
-    inner_bottom = rect.y + rect.height - half
-
-    for y in range(
-        max(0, math.floor(outer_top)),
-        min(canvas.height, math.ceil(outer_bottom))
-    ):
-        for x in range(
-            max(0, math.floor(outer_left)),
-            min(canvas.width, math.ceil(outer_right))
-        ):
-            px = x + 0.5
-            py = y + 0.5
-
-            inside_outer = (
-                outer_left <= px < outer_right
-                and outer_top <= py < outer_bottom
-            )
-
-            inside_inner = (
-                inner_left <= px < inner_right
-                and inner_top <= py < inner_bottom
-            )
-
-            if inside_outer and not inside_inner:
-                canvas.blend_pixel(
-                    x,
-                    y,
-                    style.stroke,
-                    style.opacity * style.stroke_opacity
-                )
+    for x, y in pixels:
+        canvas.blend_pixel(
+            x,
+            y,
+            style.stroke,
+            style.opacity * style.stroke_opacity
+        )
 
 def draw_circle_fill(canvas: Canvas, circle: Circle):
     if circle.r <= 0:
@@ -522,124 +502,15 @@ def draw_line(canvas: Canvas, line: Line):
             * line.style.stroke_opacity
         )
 
-
-def draw_point_shape(
-    canvas: Canvas,
-    shape: Polyline | Polygon,
-    closed: bool
-):
-    points = shape.points
-    style = shape.style
-
-    if len(points) < 2 or style.opacity <= 0:
-        return
-
-    if style.opacity == 1.0:
-        target = canvas
-    else:
-        target = Canvas(canvas.width, canvas.height)
-
-    # Fill the interior
-    if style.fill is not None:
-        fill_polygon(
-            target,
-            points,
-            style.fill,
-            style.fill_opacity
-        )
-
-    # Draw the outline
-    
-    if style.stroke is not None and style.stroke_width > 0:
-
-        stroke_points = []
-
-        for point in points:
-            if not stroke_points or point != stroke_points[-1]:
-                stroke_points.append(point)
-
-        if closed and len(stroke_points) > 1:
-            if stroke_points[0] == stroke_points[-1]:
-                stroke_points.pop()
-
-        segments = list(
-            zip(stroke_points, stroke_points[1:])
-        )
-
-        if closed and len(stroke_points) > 1:
-            segments.append(
-                (stroke_points[-1], stroke_points[0])
-            )
-
-        elif not closed and len(stroke_points) == 1:
-            segments.append(
-                (stroke_points[0], stroke_points[0])
-            )
-
-        pixels = set()
-
-        for i, (start, end) in enumerate(segments):
-
-            line = Line(
-                x1=start[0],
-                y1=start[1],
-                x2=end[0],
-                y2=end[1],
-                style=style
-            )
-
-            start_cap = "butt"
-            end_cap = "butt"
-
-            if not closed:
-                if i == 0:
-                    start_cap = style.stroke_linecap
-
-                if i == len(segments) - 1:
-                    end_cap = style.stroke_linecap
-
-            pixels.update(
-                line_pixels(
-                    target,
-                    line,
-                    start_cap=start_cap,
-                    end_cap=end_cap
-                )
-            )
-
-        for x, y in pixels:
-            target.blend_pixel(
-                x,
-                y,
-                style.stroke,
-                style.stroke_opacity
-            )
-
-
-    # Apply overall shape opacity
-    if target is not canvas:
-        for y in range(canvas.height):
-            for x in range(canvas.width):
-                canvas.blend_pixel(
-                    x,
-                    y,
-                    target.get_pixel(x, y),
-                    style.opacity
-                )
-
-
 def draw_polyline(canvas: Canvas, polyline: Polyline):
     draw_point_shape(canvas, polyline, closed=False)
-
 
 def draw_polygon(canvas: Canvas, polygon: Polygon):
     draw_point_shape(canvas, polygon, closed=True)
 
-def fill_polygon(
+def polygon_pixels(
     canvas: Canvas,
-    points: list[tuple[float, float]],
-    color: Color,
-    opacity: float = 1.0
+    points: list[tuple[float, float]]
 ):
     if len(points) < 3:
         return
@@ -696,12 +567,19 @@ def fill_polygon(
                 )
 
                 for x in range(start, end):
-                    canvas.blend_pixel(
-                        x, y, color, opacity
-                    )
+                    yield x, y
 
             winding += direction
             previous_x = current_x
+
+def fill_polygon(
+    canvas: Canvas,
+    points: list[tuple[float, float]],
+    color: Color,
+    opacity: float = 1.0
+):
+    for x, y in polygon_pixels(canvas, points):
+        canvas.blend_pixel(x, y, color, opacity)
 
 def render_shape(canvas: Canvas, shape: Shape):
     if isinstance(shape, Rectangle):
@@ -747,7 +625,245 @@ def render_shape(canvas: Canvas, shape: Shape):
         warnings.warn(
             f"Unsupported shape: {type(shape).__name__}"
         )
-    
+
+def join_pixels(
+    canvas: Canvas,
+    previous: tuple[float, float],
+    vertex: tuple[float, float],
+    following: tuple[float, float],
+    style: Style
+):
+    half = style.stroke_width / 2
+
+    ax, ay = previous
+    bx, by = vertex
+    cx, cy = following
+
+    dx1 = bx - ax
+    dy1 = by - ay
+
+    dx2 = cx - bx
+    dy2 = cy - by
+
+    length1 = math.hypot(dx1, dy1)
+    length2 = math.hypot(dx2, dy2)
+
+    if length1 == 0 or length2 == 0:
+        return
+
+    ux1 = dx1 / length1
+    uy1 = dy1 / length1
+
+    ux2 = dx2 / length2
+    uy2 = dy2 / length2
+
+    if style.stroke_linejoin == "round":
+        yield from round_segment_pixels(
+            canvas,
+            bx, by,
+            bx, by,
+            half
+        )
+        return
+
+    cross = ux1 * uy2 - uy1 * ux2
+
+    if abs(cross) < 1e-10:
+        return
+
+    side = -1 if cross > 0 else 1
+
+    p1 = (
+        bx - side * uy1 * half,
+        by + side * ux1 * half
+    )
+
+    p2 = (
+        bx - side * uy2 * half,
+        by + side * ux2 * half
+    )
+
+    if style.stroke_linejoin == "bevel":
+        yield from polygon_pixels(
+            canvas,
+            [vertex, p1, p2]
+        )
+        return
+
+    # Calculate the miter intersection
+    offset_x = p2[0] - p1[0]
+    offset_y = p2[1] - p1[1]
+
+    t = (
+        offset_x * uy2 - offset_y * ux2
+    ) / cross
+
+    miter = (
+        p1[0] + t * ux1,
+        p1[1] + t * uy1
+    )
+
+    miter_length = math.hypot(
+        miter[0] - bx,
+        miter[1] - by
+    )
+
+    if miter_length > style.stroke_miterlimit * half:
+        yield from polygon_pixels(
+            canvas,
+            [vertex, p1, p2]
+        )
+    else:
+        yield from polygon_pixels(
+            canvas,
+            [vertex, p1, miter, p2]
+        )
+
+def stroke_path_pixels(
+    canvas: Canvas,
+    points: list[tuple[float, float]],
+    style: Style,
+    closed: bool = False
+):
+    pixels = set()
+
+    if style.stroke is None or style.stroke_width <= 0:
+        return pixels
+
+    stroke_points = []
+
+    for point in points:
+        if not stroke_points or point != stroke_points[-1]:
+            stroke_points.append(point)
+
+    if closed and len(stroke_points) > 1:
+        if stroke_points[0] == stroke_points[-1]:
+            stroke_points.pop()
+
+    segments = list(
+        zip(stroke_points, stroke_points[1:])
+    )
+
+    if closed and len(stroke_points) > 1:
+        segments.append(
+            (stroke_points[-1], stroke_points[0])
+        )
+
+    elif not closed and len(stroke_points) == 1:
+        segments.append(
+            (stroke_points[0], stroke_points[0])
+        )
+
+    # Rasterize individual segments
+    for i, (start, end) in enumerate(segments):
+        line = Line(
+            x1=start[0],
+            y1=start[1],
+            x2=end[0],
+            y2=end[1],
+            style=style
+        )
+
+        start_cap = "butt"
+        end_cap = "butt"
+
+        if not closed:
+            if i == 0:
+                start_cap = style.stroke_linecap
+
+            if i == len(segments) - 1:
+                end_cap = style.stroke_linecap
+
+        pixels.update(
+            line_pixels(
+                canvas,
+                line,
+                start_cap=start_cap,
+                end_cap=end_cap
+            )
+        )
+
+    # Rasterize joins
+    count = len(stroke_points)
+
+    if count >= 3:
+        if closed:
+            indices = range(count)
+        else:
+            indices = range(1, count - 1)
+
+        for i in indices:
+            previous = stroke_points[(i - 1) % count]
+            vertex = stroke_points[i]
+            following = stroke_points[(i + 1) % count]
+
+            pixels.update(
+                join_pixels(
+                    canvas,
+                    previous,
+                    vertex,
+                    following,
+                    style
+                )
+            )
+
+    return pixels
+
+
+def draw_point_shape(
+    canvas: Canvas,
+    shape: Polyline | Polygon,
+    closed: bool
+):
+    points = shape.points
+    style = shape.style
+
+    if len(points) < 2 or style.opacity <= 0:
+        return
+
+    if style.opacity == 1.0:
+        target = canvas
+    else:
+        target = Canvas(canvas.width, canvas.height)
+
+    # Fill the interior
+    if style.fill is not None:
+        fill_polygon(
+            target,
+            points,
+            style.fill,
+            style.fill_opacity
+        )
+
+    # Draw the stroke, including caps and joins
+    if style.stroke is not None and style.stroke_width > 0:
+
+        pixels = stroke_path_pixels(
+            target,
+            points,
+            style,
+            closed=closed
+        )
+
+        for x, y in pixels:
+            target.blend_pixel(
+                x,
+                y,
+                style.stroke,
+                style.stroke_opacity
+            )
+
+    # Apply overall shape opacity
+    if target is not canvas:
+        for y in range(canvas.height):
+            for x in range(canvas.width):
+                canvas.blend_pixel(
+                    x,
+                    y,
+                    target.get_pixel(x, y),
+                    style.opacity
+                )
+
 def render_scene(scene: Scene) -> Canvas:
     canvas = Canvas(scene.width, scene.height)
 
