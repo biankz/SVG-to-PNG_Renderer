@@ -10,6 +10,7 @@ class Style:
     opacity: float = 1.0
     fill_opacity: float = 1.0
     stroke_opacity: float = 1.0
+    stroke_linecap: str = "butt"
 
 @dataclass(kw_only=True)
 class Shape:

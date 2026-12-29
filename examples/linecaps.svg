@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="320" height="240">
+
+    <g stroke="blue" stroke-width="20">
+        <line x1="60" y1="30"
+              x2="260" y2="30"
+              stroke-linecap="butt"/>
+
+        <line x1="60" y1="75"
+              x2="260" y2="75"
+              stroke-linecap="round"/>
+
+        <line x1="60" y1="120"
+              x2="260" y2="120"
+              stroke-linecap="square"/>
+    </g>
+
+    <polyline
+        points="30,210 100,160 170,210"
+        fill="none"
+        stroke="red"
+        stroke-width="12"
+        stroke-linecap="round"/>
+
+    <line x1="240" y1="180"
+          x2="240" y2="180"
+          stroke="green"
+          stroke-width="25"
+          stroke-linecap="round"/>
+
+</svg>

@@ -161,6 +161,17 @@ class SVGParser:
         if style.stroke_width < 0:
             raise ValueError("Negative stroke width")
 
+        if "stroke-linecap" in properties:
+            value = properties["stroke-linecap"].strip().lower()
+
+            if value != "inherit":
+                if value not in ("butt", "round", "square"):
+                    raise ValueError(
+                        f"Invalid stroke-linecap: {value}"
+                    )
+
+                style.stroke_linecap = value
+
         for attribute in (
             "opacity",
             "fill-opacity",

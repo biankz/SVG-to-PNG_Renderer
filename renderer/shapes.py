@@ -393,68 +393,124 @@ def draw_ellipse(canvas: Canvas, ellipse: Ellipse):
         draw_ellipse_stroke
     )
 
-def line_pixels(canvas: Canvas, line: Line):
-    if line.style.stroke is None:
+def line_pixels(
+    canvas: Canvas,
+    line: Line,
+    start_cap: str | None = None,
+    end_cap: str | None = None
+):
+    style = line.style
+
+    if style.stroke is None or style.stroke_width <= 0:
         return
 
-    if line.style.stroke_width <= 0:
-        return
+    if start_cap is None:
+        start_cap = style.stroke_linecap
 
-    half_width = line.style.stroke_width / 2
+    if end_cap is None:
+        end_cap = style.stroke_linecap
+
+    half = style.stroke_width / 2
 
     dx = line.x2 - line.x1
     dy = line.y2 - line.y1
 
-    length_squared = dx ** 2 + dy ** 2
+    length = math.hypot(dx, dy)
 
-    if length_squared == 0:
+    if length == 0:
+        if start_cap == "round" or end_cap == "round":
+            yield from round_segment_pixels(
+                canvas,
+                line.x1, line.y1,
+                line.x2, line.y2,
+                half
+            )
+
+        elif start_cap == "square" or end_cap == "square":
+            for y in range(
+                max(0, math.ceil(line.y1 - half - 0.5)),
+                min(canvas.height,
+                    math.ceil(line.y1 + half - 0.5))
+            ):
+                for x in range(
+                    max(0, math.ceil(line.x1 - half - 0.5)),
+                    min(canvas.width,
+                        math.ceil(line.x1 + half - 0.5))
+                ):
+                    yield x, y
+
         return
+
+    ux = dx / length
+    uy = dy / length
+
+    padding = half * math.sqrt(2)
 
     left = max(
         0,
-        math.floor(min(line.x1, line.x2) - half_width)
-    )
-
-    top = max(
-        0,
-        math.floor(min(line.y1, line.y2) - half_width)
+        math.floor(min(line.x1, line.x2) - padding)
     )
 
     right = min(
         canvas.width,
-        math.ceil(max(line.x1, line.x2) + half_width)
+        math.ceil(max(line.x1, line.x2) + padding)
+    )
+
+    top = max(
+        0,
+        math.floor(min(line.y1, line.y2) - padding)
     )
 
     bottom = min(
         canvas.height,
-        math.ceil(max(line.y1, line.y2) + half_width)
+        math.ceil(max(line.y1, line.y2) + padding)
     )
 
     for y in range(top, bottom):
         for x in range(left, right):
 
-            px = x + 0.5
-            py = y + 0.5
+            px = x + 0.5 - line.x1
+            py = y + 0.5 - line.y1
 
-            t = (
-                (px - line.x1) * dx
-                + (py - line.y1) * dy
-            ) / length_squared
+            along = px * ux + py * uy
 
-            if not 0 <= t <= 1:
-                continue
+            perpendicular = -px * uy + py * ux
 
-            closest_x = line.x1 + t * dx
-            closest_y = line.y1 + t * dy
+            inside = False
 
-            distance_squared = (
-                (px - closest_x) ** 2
-                + (py - closest_y) ** 2
-            )
+            if 0 <= along <= length:
+                inside = abs(perpendicular) <= half
 
-            if distance_squared <= half_width ** 2:
-                if distance_squared <= half_width ** 2:
-                    yield x, y
+            elif along < 0:
+                if start_cap == "square":
+                    inside = (
+                        along >= -half
+                        and abs(perpendicular) <= half
+                    )
+
+                elif start_cap == "round":
+                    inside = (
+                        along ** 2 + perpendicular ** 2
+                        <= half ** 2
+                    )
+
+            else:
+                extra = along - length
+
+                if end_cap == "square":
+                    inside = (
+                        extra <= half
+                        and abs(perpendicular) <= half
+                    )
+
+                elif end_cap == "round":
+                    inside = (
+                        extra ** 2 + perpendicular ** 2
+                        <= half ** 2
+                    )
+
+            if inside:
+                yield x, y
 
 def draw_line(canvas: Canvas, line: Line):
     for x, y in line_pixels(canvas, line):
@@ -493,15 +549,37 @@ def draw_point_shape(
         )
 
     # Draw the outline
+    
     if style.stroke is not None and style.stroke_width > 0:
-        segments = list(zip(points, points[1:]))
 
-        if closed:
-            segments.append((points[-1], points[0]))
+        stroke_points = []
+
+        for point in points:
+            if not stroke_points or point != stroke_points[-1]:
+                stroke_points.append(point)
+
+        if closed and len(stroke_points) > 1:
+            if stroke_points[0] == stroke_points[-1]:
+                stroke_points.pop()
+
+        segments = list(
+            zip(stroke_points, stroke_points[1:])
+        )
+
+        if closed and len(stroke_points) > 1:
+            segments.append(
+                (stroke_points[-1], stroke_points[0])
+            )
+
+        elif not closed and len(stroke_points) == 1:
+            segments.append(
+                (stroke_points[0], stroke_points[0])
+            )
 
         pixels = set()
 
-        for start, end in segments:
+        for i, (start, end) in enumerate(segments):
+
             line = Line(
                 x1=start[0],
                 y1=start[1],
@@ -510,7 +588,24 @@ def draw_point_shape(
                 style=style
             )
 
-            pixels.update(line_pixels(target, line))
+            start_cap = "butt"
+            end_cap = "butt"
+
+            if not closed:
+                if i == 0:
+                    start_cap = style.stroke_linecap
+
+                if i == len(segments) - 1:
+                    end_cap = style.stroke_linecap
+
+            pixels.update(
+                line_pixels(
+                    target,
+                    line,
+                    start_cap=start_cap,
+                    end_cap=end_cap
+                )
+            )
 
         for x, y in pixels:
             target.blend_pixel(
@@ -519,6 +614,7 @@ def draw_point_shape(
                 style.stroke,
                 style.stroke_opacity
             )
+
 
     # Apply overall shape opacity
     if target is not canvas:
