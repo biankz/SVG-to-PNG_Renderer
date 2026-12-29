@@ -1,6 +1,6 @@
 import math
 import warnings
-from parser.models import Rectangle, Circle, Ellipse, Group, Shape, Scene
+from parser.models import Rectangle, Circle, Ellipse, Line, Group, Shape, Scene
 from .canvas import Canvas
 
 def draw_rectangle(canvas: Canvas, rect: Rectangle):
@@ -118,6 +118,76 @@ def draw_ellipse(canvas: Canvas, ellipse: Ellipse):
                     * ellipse.style.fill_opacity
                 )
 
+
+def draw_line(canvas: Canvas, line: Line):
+    if line.style.stroke is None:
+        return
+
+    if line.style.stroke_width <= 0:
+        return
+
+    half_width = line.style.stroke_width / 2
+
+    dx = line.x2 - line.x1
+    dy = line.y2 - line.y1
+
+    length_squared = dx ** 2 + dy ** 2
+
+    if length_squared == 0:
+        return
+
+    left = max(
+        0,
+        math.floor(min(line.x1, line.x2) - half_width)
+    )
+
+    top = max(
+        0,
+        math.floor(min(line.y1, line.y2) - half_width)
+    )
+
+    right = min(
+        canvas.width,
+        math.ceil(max(line.x1, line.x2) + half_width)
+    )
+
+    bottom = min(
+        canvas.height,
+        math.ceil(max(line.y1, line.y2) + half_width)
+    )
+
+    for y in range(top, bottom):
+        for x in range(left, right):
+
+            px = x + 0.5
+            py = y + 0.5
+
+            t = (
+                (px - line.x1) * dx
+                + (py - line.y1) * dy
+            ) / length_squared
+
+            if not 0 <= t <= 1:
+                continue
+
+            closest_x = line.x1 + t * dx
+            closest_y = line.y1 + t * dy
+
+            distance_squared = (
+                (px - closest_x) ** 2
+                + (py - closest_y) ** 2
+            )
+
+            if distance_squared <= half_width ** 2:
+                canvas.blend_pixel(
+                    x,
+                    y,
+                    line.style.stroke,
+                    line.style.opacity
+                    * line.style.stroke_opacity
+                )
+
+
 def render_shape(canvas: Canvas, shape: Shape):
     if isinstance(shape, Rectangle):
         draw_rectangle(canvas, shape)
@@ -127,6 +197,9 @@ def render_shape(canvas: Canvas, shape: Shape):
 
     elif isinstance(shape, Ellipse):
         draw_ellipse(canvas, shape)
+
+    elif isinstance(shape, Line):
+        draw_line(canvas, shape)
 
     elif isinstance(shape, Group):
 
