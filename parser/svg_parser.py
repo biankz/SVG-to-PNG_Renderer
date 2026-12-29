@@ -14,6 +14,7 @@ from .models import (
     Ellipse,
     Line,
     Polyline,
+    Polygon,
     Group
 )
 from .units import parse_length
@@ -208,7 +209,7 @@ class SVGParser:
         if tag in ("defs", "title", "desc", "metadata"):
             return None
 
-        if tag not in ("g", "rect", "circle", "ellipse", "line", "polyline"):
+        if tag not in ("g", "rect", "circle", "ellipse", "line", "polyline", "polygon"):
             warnings.warn(f"Unsupported SVG element: {tag}")
             return None
 
@@ -298,6 +299,14 @@ class SVGParser:
 
         if tag == "polyline":
             return Polyline(
+                points=self.parse_points(
+                    element.get("points", "")
+                ),
+                **common
+            )
+
+        if tag == "polygon":
+            return Polygon(
                 points=self.parse_points(
                     element.get("points", "")
                 ),

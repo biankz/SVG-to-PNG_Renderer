@@ -1,6 +1,6 @@
 import math
 import warnings
-from parser.models import Rectangle, Circle, Ellipse, Line, Group, Polyline, Shape, Scene
+from parser.models import Rectangle, Circle, Ellipse, Line, Group, Polyline, Shape, Scene, Polygon, Color
 from .canvas import Canvas
 
 def draw_rectangle(canvas: Canvas, rect: Rectangle):
@@ -192,40 +192,146 @@ def draw_line(canvas: Canvas, line: Line):
             * line.style.stroke_opacity
         )
 
+
+def draw_point_shape(
+    canvas: Canvas,
+    shape: Polyline | Polygon,
+    closed: bool
+):
+    points = shape.points
+    style = shape.style
+
+    if len(points) < 2 or style.opacity <= 0:
+        return
+
+    if style.opacity == 1.0:
+        target = canvas
+    else:
+        target = Canvas(canvas.width, canvas.height)
+
+    # Fill the interior
+    if style.fill is not None:
+        fill_polygon(
+            target,
+            points,
+            style.fill,
+            style.fill_opacity
+        )
+
+    # Draw the outline
+    if style.stroke is not None and style.stroke_width > 0:
+        segments = list(zip(points, points[1:]))
+
+        if closed:
+            segments.append((points[-1], points[0]))
+
+        pixels = set()
+
+        for start, end in segments:
+            line = Line(
+                x1=start[0],
+                y1=start[1],
+                x2=end[0],
+                y2=end[1],
+                style=style
+            )
+
+            pixels.update(line_pixels(target, line))
+
+        for x, y in pixels:
+            target.blend_pixel(
+                x,
+                y,
+                style.stroke,
+                style.stroke_opacity
+            )
+
+    # Apply overall shape opacity
+    if target is not canvas:
+        for y in range(canvas.height):
+            for x in range(canvas.width):
+                canvas.blend_pixel(
+                    x,
+                    y,
+                    target.get_pixel(x, y),
+                    style.opacity
+                )
+
+
 def draw_polyline(canvas: Canvas, polyline: Polyline):
-    if len(polyline.points) < 2:
+    draw_point_shape(canvas, polyline, closed=False)
+
+
+def draw_polygon(canvas: Canvas, polygon: Polygon):
+    draw_point_shape(canvas, polygon, closed=True)
+
+def fill_polygon(
+    canvas: Canvas,
+    points: list[tuple[float, float]],
+    color: Color,
+    opacity: float = 1.0
+):
+    if len(points) < 3:
         return
 
-    if polyline.style.stroke is None:
-        return
+    top = max(
+        0,
+        math.floor(min(y for x, y in points))
+    )
 
-    if polyline.style.stroke_width <= 0:
-        return
+    bottom = min(
+        canvas.height,
+        math.ceil(max(y for x, y in points))
+    )
 
-    pixels = set()
+    for y in range(top, bottom):
+        scan_y = y + 0.5
+        intersections = []
 
-    for i in range(len(polyline.points) - 1):
-        x1, y1 = polyline.points[i]
-        x2, y2 = polyline.points[i + 1]
+        for i in range(len(points)):
+            x1, y1 = points[i]
+            x2, y2 = points[(i + 1) % len(points)]
 
-        line = Line(
-            x1=x1,
-            y1=y1,
-            x2=x2,
-            y2=y2,
-            style=polyline.style
-        )
+            if y1 == y2:
+                continue
 
-        pixels.update(line_pixels(canvas, line))
+            if min(y1, y2) <= scan_y < max(y1, y2):
 
-    for x, y in pixels:
-        canvas.blend_pixel(
-            x,
-            y,
-            polyline.style.stroke,
-            polyline.style.opacity
-            * polyline.style.stroke_opacity
-        )
+                intersection_x = x1 + (
+                    (scan_y - y1) / (y2 - y1)
+                ) * (x2 - x1)
+
+                direction = 1 if y2 > y1 else -1
+
+                intersections.append(
+                    (intersection_x, direction)
+                )
+
+        intersections.sort()
+
+        winding = 0
+        previous_x = None
+
+        for current_x, direction in intersections:
+
+            if previous_x is not None and winding != 0:
+                start = max(
+                    0,
+                    math.ceil(previous_x - 0.5)
+                )
+
+                end = min(
+                    canvas.width,
+                    math.ceil(current_x - 0.5)
+                )
+
+                for x in range(start, end):
+                    canvas.blend_pixel(
+                        x, y, color, opacity
+                    )
+
+            winding += direction
+            previous_x = current_x
 
 def render_shape(canvas: Canvas, shape: Shape):
     if isinstance(shape, Rectangle):
@@ -242,6 +348,9 @@ def render_shape(canvas: Canvas, shape: Shape):
 
     elif isinstance(shape, Polyline):
         draw_polyline(canvas, shape)
+
+    elif isinstance(shape, Polygon):
+        draw_polygon(canvas, shape)
 
     elif isinstance(shape, Group):
 

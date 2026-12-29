@@ -50,6 +50,12 @@ class Polyline(Shape):
     )
 
 @dataclass
+class Polygon(Shape):
+    points: list[tuple[float, float]] = field(
+        default_factory=list
+    )
+
+@dataclass
 class Group(Shape):
     children: list[Shape] = field(default_factory=list)
 
