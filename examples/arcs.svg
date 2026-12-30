@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="400" height="340">
+
+    <path d="M 30 80 A 80 50 0 0 0 160 80"
+          fill="none"
+          stroke="blue"
+          stroke-width="4"/>
+
+    <path d="M 230 80 A 80 50 0 0 1 360 80"
+          fill="none"
+          stroke="red"
+          stroke-width="4"/>
+
+    <path d="M 30 210 A 80 50 0 1 0 160 210"
+          fill="none"
+          stroke="green"
+          stroke-width="4"/>
+
+    <path d="M 230 210 A 80 50 0 1 1 360 210"
+          fill="none"
+          stroke="purple"
+          stroke-width="4"/>
+
+    <path d="M 200 270
+             a 25 25 0 1 1 0 50
+             a 25 25 0 1 1 0 -50 Z"
+          fill="orange"
+          stroke="black"
+          stroke-width="3"/>
+
+</svg>

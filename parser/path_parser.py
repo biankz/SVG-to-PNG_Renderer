@@ -2,13 +2,9 @@ import math
 import re
 from .models import PathCommand
 
-NUMBER_PATTERN = (
+PATH_NUMBER = re.compile(
     r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
     r"(?:[eE][+-]?\d+)?"
-)
-
-TOKEN_PATTERN = re.compile(
-    NUMBER_PATTERN + r"|[a-zA-Z]"
 )
 
 COMMAND_ARGUMENTS = {
@@ -20,125 +16,132 @@ COMMAND_ARGUMENTS = {
     "Q": 4,
     "T": 2,
     "C": 6,
-    "S": 4
+    "S": 4,
+    "A": 7,
 }
 
-def tokenize_path(
-    value: str
-) -> list[str | float]:
-
-    tokens = []
-    position = 0
-
-    for match in TOKEN_PATTERN.finditer(value):
-
-        separator = value[position:match.start()]
-        token = match.group()
-
-        if not re.fullmatch(
-            r"\s*(?:,\s*)?",
-            separator
-        ):
-            raise ValueError(
-                f"Invalid path syntax near: {separator}"
-            )
-
-        if "," in separator:
-            if (
-                not tokens
-                or isinstance(tokens[-1], str)
-                or token.isalpha()
-            ):
-                raise ValueError(
-                    "Invalid comma in path data"
-                )
-
-        if token.isalpha():
-            tokens.append(token)
-
-        else:
-            number = float(token)
-
-            if not math.isfinite(number):
-                raise ValueError(
-                    "Non-finite path coordinate"
-                )
-
-            tokens.append(number)
-
-        position = match.end()
-
-    if value[position:].strip():
-        raise ValueError(
-            "Invalid characters in path data"
-        )
-
-    return tokens
-
 def parse_path_data(value: str) -> list[PathCommand]:
-
-    tokens = tokenize_path(value)
-
-    if not tokens:
-        return []
-
-    if tokens[0] not in ("M", "m"):
-        raise ValueError(
-            "Path must begin with a move command"
-        )
-
     commands = []
-    command = None
-    i = 0
+    position = 0
+    active = None
 
-    while i < len(tokens):
+    length = len(value)
 
-        if isinstance(tokens[i], str):
-            command = tokens[i]
-            i += 1
+    def skip_spaces():
+        nonlocal position
 
-            if command.upper() not in COMMAND_ARGUMENTS:
+        while (
+            position < length
+            and value[position].isspace()
+        ):
+            position += 1
+
+    while True:
+
+        skip_spaces()
+
+        if position >= length:
+            break
+
+        explicit = value[position].isalpha()
+
+        if explicit:
+
+            active = value[position]
+            position += 1
+
+            name = active.upper()
+
+            if name not in COMMAND_ARGUMENTS:
                 raise ValueError(
-                    f"Unsupported path command: {command}"
+                    f"Unsupported path command: {active}"
                 )
 
-            if command.upper() == "Z":
+            if not commands and name != "M":
+                raise ValueError(
+                    "Path must begin with moveto"
+                )
+
+            if name == "Z":
                 commands.append(
-                    PathCommand(command, ())
+                    PathCommand(active, ())
                 )
 
-                command = None
+                active = None
                 continue
 
-        elif command is None:
-            raise ValueError(
-                "Missing path command"
-            )
+        elif active is None:
+            raise ValueError("Expected path command")
 
-        argument_count = COMMAND_ARGUMENTS[
-            command.upper()
-        ]
+        name = active.upper()
+        count = COMMAND_ARGUMENTS[name]
 
-        args = tokens[i:i + argument_count]
+        args = []
 
-        if (
-            len(args) != argument_count
-            or any(isinstance(arg, str) for arg in args)
-        ):
-            raise ValueError(
-                f"Invalid arguments for command {command}"
-            )
+        for index in range(count):
+
+            skip_spaces()
+
+            if (
+                position < length
+                and value[position] == ","
+            ):
+
+                if index == 0 and explicit:
+                    raise ValueError(
+                        "Unexpected comma"
+                    )
+
+                position += 1
+                skip_spaces()
+
+            if position >= length:
+                raise ValueError(
+                    f"Missing arguments for {active}"
+                )
+
+            if name == "A" and index in (3, 4):
+
+                flag = value[position]
+
+                if flag not in ("0", "1"):
+                    raise ValueError(
+                        "Arc flags must be 0 or 1"
+                    )
+
+                args.append(float(flag))
+                position += 1
+
+            else:
+
+                match = PATH_NUMBER.match(
+                    value,
+                    position
+                )
+
+                if match is None:
+                    raise ValueError(
+                        f"Invalid argument for {active}"
+                    )
+
+                number = float(match.group())
+
+                if not math.isfinite(number):
+                    raise ValueError(
+                        "Non-finite path argument"
+                    )
+
+                args.append(number)
+                position = match.end()
 
         commands.append(
-            PathCommand(command, tuple(args))
+            PathCommand(active, tuple(args))
         )
 
-        i += argument_count
+        if active == "M":
+            active = "L"
 
-        if command == "M":
-            command = "L"
-
-        elif command == "m":
-            command = "l"
+        elif active == "m":
+            active = "l"
 
     return commands

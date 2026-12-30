@@ -116,6 +116,166 @@ def flatten_cubic(
 
     return points
 
+def flatten_arc(
+    start: Point,
+    rx: float,
+    ry: float,
+    rotation: float,
+    large_arc: bool,
+    sweep: bool,
+    end: Point,
+    tolerance: float = 0.25
+) -> list[Point]:
+
+    if start == end:
+        return []
+
+    rx = abs(rx)
+    ry = abs(ry)
+
+    if rx == 0 or ry == 0:
+        return [end]
+
+    x1, y1 = start
+    x2, y2 = end
+
+    phi = math.radians(rotation % 360)
+
+    cos_phi = math.cos(phi)
+    sin_phi = math.sin(phi)
+
+    # Transform the endpoints.
+    dx = (x1 - x2) / 2
+    dy = (y1 - y2) / 2
+
+    xp = cos_phi * dx + sin_phi * dy
+    yp = -sin_phi * dx + cos_phi * dy
+
+    # Correct radii if the ellipse is too small.
+    radius_check = (
+        (xp / rx) ** 2
+        + (yp / ry) ** 2
+    )
+
+    if radius_check > 1:
+
+        factor = math.sqrt(radius_check)
+
+        rx *= factor
+        ry *= factor
+
+    # Calculate the transformed ellipse center.
+    rx2 = rx * rx
+    ry2 = ry * ry
+
+    numerator = (
+        rx2 * ry2
+        - rx2 * yp * yp
+        - ry2 * xp * xp
+    )
+
+    denominator = (
+        rx2 * yp * yp
+        + ry2 * xp * xp
+    )
+
+    if denominator == 0:
+        return [end]
+
+    coefficient = math.sqrt(
+        max(0.0, numerator / denominator)
+    )
+
+    if large_arc == sweep:
+        coefficient = -coefficient
+
+    cxp = coefficient * rx * yp / ry
+    cyp = -coefficient * ry * xp / rx
+
+    # Transform the center back.
+    cx = (
+        cos_phi * cxp
+        - sin_phi * cyp
+        + (x1 + x2) / 2
+    )
+
+    cy = (
+        sin_phi * cxp
+        + cos_phi * cyp
+        + (y1 + y2) / 2
+    )
+
+    # Calculate the starting and ending vectors.
+    ux = (xp - cxp) / rx
+    uy = (yp - cyp) / ry
+
+    vx = (-xp - cxp) / rx
+    vy = (-yp - cyp) / ry
+
+    start_angle = math.atan2(uy, ux)
+
+    delta_angle = math.atan2(
+        ux * vy - uy * vx,
+        ux * vx + uy * vy
+    )
+
+    if not sweep and delta_angle > 0:
+        delta_angle -= 2 * math.pi
+
+    elif sweep and delta_angle < 0:
+        delta_angle += 2 * math.pi
+
+    # Determine the number of segments.
+    radius = max(rx, ry)
+
+    max_step = 4 * math.asin(
+        math.sqrt(
+            min(1.0, tolerance / (2 * radius))
+        )
+    )
+
+    max_step = min(max_step, math.pi / 2)
+
+    segments = max(
+        1,
+        min(
+            65536,
+            math.ceil(
+                abs(delta_angle) / max_step
+            )
+        )
+    )
+
+    points = []
+
+    for i in range(1, segments):
+
+        angle = (
+            start_angle
+            + delta_angle * i / segments
+        )
+
+        ex = rx * math.cos(angle)
+        ey = ry * math.sin(angle)
+
+        x = (
+            cx
+            + cos_phi * ex
+            - sin_phi * ey
+        )
+
+        y = (
+            cy
+            + sin_phi * ex
+            + cos_phi * ey
+        )
+
+        points.append((x, y))
+
+    points.append(end)
+
+    return points
+
 def path_to_subpaths(
     path: Path,
     tolerance: float = 0.25
@@ -295,6 +455,37 @@ def path_to_subpaths(
 
             current = end
             last_cubic_control = control2
+
+            continue
+
+        elif name == "A":
+
+            rx = args[0]
+            ry = args[1]
+            rotation = args[2]
+
+            large_arc = bool(args[3])
+            sweep = bool(args[4])
+
+            end = resolve(
+                args[5],
+                args[6]
+            )
+
+            active.points.extend(
+                flatten_arc(
+                    current,
+                    rx,
+                    ry,
+                    rotation,
+                    large_arc,
+                    sweep,
+                    end,
+                    tolerance
+                )
+            )
+
+            current = end
 
             continue
 
