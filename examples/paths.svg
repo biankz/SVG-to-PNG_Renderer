@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="320" height="240">
+
+    <path
+        d="M20 20 L120 20 L70 100 Z"
+        fill="red"/>
+
+    <path
+        d="M160 20 H280 V100 H160 Z"
+        fill="blue"/>
+
+    <path
+        d="M20 140 l100 0 l-50 80 z"
+        fill="green"/>
+
+    <path
+        d="M160 140 h120 v80 h-120 z"
+        fill="orange"
+        stroke="black"
+        stroke-width="4"/>
+
+</svg>

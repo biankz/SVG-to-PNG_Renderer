@@ -2,6 +2,7 @@ import math
 import re
 import warnings
 import xml.etree.ElementTree as ET
+from .path_parser import parse_path_data
 
 from dataclasses import replace
 
@@ -15,7 +16,8 @@ from .models import (
     Line,
     Polyline,
     Polygon,
-    Group
+    Group,
+    Path
 )
 from .units import parse_length
 from .colors import parse_color
@@ -246,7 +248,7 @@ class SVGParser:
         if tag in ("defs", "title", "desc", "metadata"):
             return None
 
-        if tag not in ("g", "rect", "circle", "ellipse", "line", "polyline", "polygon"):
+        if tag not in ("g", "rect", "circle", "ellipse", "line", "polyline", "polygon", "path"):
             warnings.warn(f"Unsupported SVG element: {tag}")
             return None
 
@@ -346,6 +348,14 @@ class SVGParser:
             return Polygon(
                 points=self.parse_points(
                     element.get("points", "")
+                ),
+                **common
+            )
+
+        if tag == "path":
+            return Path(
+                commands=parse_path_data(
+                    element.get("d", "")
                 ),
                 **common
             )

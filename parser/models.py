@@ -70,3 +70,15 @@ class Scene:
     shapes: list[Shape] = field(default_factory=list)
     preserve_aspect_ratio: str = "xMidYMid meet"
     root_transform: str = ""
+
+@dataclass(frozen=True)
+class PathCommand:
+    command: str
+    args: tuple[float, ...]
+
+@dataclass
+class Path(Shape):
+    commands: list[PathCommand] = field(
+        default_factory=list
+    )
+    
