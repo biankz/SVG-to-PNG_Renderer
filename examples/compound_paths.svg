@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="320" height="240">
+
+    <path
+        d="M20 20 H140 V120 H20 Z
+           M50 45 V95 H110 V45 Z"
+        fill="red"/>
+
+    <path
+        d="M180 20 H300 V120 H180 Z
+           M210 45 H270 V95 H210 Z"
+        fill="blue"/>
+
+    <path
+        d="M20 220 L70 150 L120 220"
+        fill="orange"
+        stroke="black"
+        stroke-width="4"
+        stroke-linejoin="round"/>
+
+    <g transform="translate(200,150) rotate(15)">
+        <path
+            d="M0 0 H60 V50 H0 Z
+               M15 15 V35 H45 V15 Z"
+            fill="green"
+            stroke="black"
+            stroke-width="2"/>
+    </g>
+
+</svg>

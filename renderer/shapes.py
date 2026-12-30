@@ -1,6 +1,6 @@
 import math
 import warnings
-from parser.models import Rectangle, Circle, Ellipse, Line, Group, Polyline, Shape, Scene, Polygon, Color, Style
+from parser.models import Rectangle, Circle, Ellipse, Line, Group, Path, Polyline, Shape, Scene, Polygon, Color, Style
 from .canvas import Canvas
 from dataclasses import replace
 from .transforms import Matrix, parse_transform, viewbox_matrix
@@ -9,6 +9,7 @@ from .geometry import (
     shape_outline,
     stroke_regions
 )
+from .path_geometry import path_to_subpaths
 
 def draw_rectangle_fill(canvas: Canvas, rect: Rectangle):
     if rect.width <= 0 or rect.height <= 0:
@@ -514,33 +515,56 @@ def draw_polyline(canvas: Canvas, polyline: Polyline):
 def draw_polygon(canvas: Canvas, polygon: Polygon):
     draw_point_shape(canvas, polygon, closed=True)
 
-def polygon_pixels(
+def compound_polygon_pixels(
     canvas: Canvas,
-    points: list[tuple[float, float]]
+    contours: list[list[tuple[float, float]]]
 ):
-    if len(points) < 3:
+    contours = [
+        points
+        for points in contours
+        if len(points) >= 3
+    ]
+
+    if not contours:
         return
 
     top = max(
         0,
-        math.floor(min(y for x, y in points))
+        math.floor(
+            min(y for points in contours for x, y in points)
+        )
     )
 
     bottom = min(
         canvas.height,
-        math.ceil(max(y for x, y in points))
+        math.ceil(
+            max(y for points in contours for x, y in points)
+        )
     )
 
+    edges = []
+
+    for points in contours:
+
+        for i in range(len(points)):
+
+            x1, y1 = points[i]
+
+            x2, y2 = points[
+                (i + 1) % len(points)
+            ]
+
+            if y1 != y2:
+                edges.append(
+                    (x1, y1, x2, y2)
+                )
+
     for y in range(top, bottom):
+
         scan_y = y + 0.5
         intersections = []
 
-        for i in range(len(points)):
-            x1, y1 = points[i]
-            x2, y2 = points[(i + 1) % len(points)]
-
-            if y1 == y2:
-                continue
+        for x1, y1, x2, y2 in edges:
 
             if min(y1, y2) <= scan_y < max(y1, y2):
 
@@ -562,6 +586,7 @@ def polygon_pixels(
         for current_x, direction in intersections:
 
             if previous_x is not None and winding != 0:
+
                 start = max(
                     0,
                     math.ceil(previous_x - 0.5)
@@ -577,6 +602,15 @@ def polygon_pixels(
 
             winding += direction
             previous_x = current_x
+
+def polygon_pixels(
+    canvas: Canvas,
+    points: list[tuple[float, float]]
+):
+    yield from compound_polygon_pixels(
+        canvas,
+        [points]
+    )
 
 def fill_polygon(
     canvas: Canvas,
@@ -691,6 +725,129 @@ def draw_transformed_shape(
                     style.opacity
                 )
 
+def draw_path(
+    canvas: Canvas,
+    path: Path,
+    matrix: Matrix | None = None
+):
+    if matrix is None:
+        matrix = Matrix()
+
+    style = path.style
+
+    if style.opacity <= 0:
+        return
+
+    if matrix.determinant() == 0:
+        return
+
+    subpaths = path_to_subpaths(path)
+
+    subpaths = [
+        subpath
+        for subpath in subpaths
+        if len(subpath.points) >= 2
+    ]
+
+    if not subpaths:
+        return
+
+    scale = math.hypot(
+        matrix.a,
+        matrix.b,
+        matrix.c,
+        matrix.d
+    )
+
+    has_fill = (
+        style.fill is not None
+        and any(
+            len(subpath.points) >= 3
+            for subpath in subpaths
+        )
+    )
+
+    has_stroke = (
+        style.stroke is not None
+        and style.stroke_width > 0
+    )
+
+    if has_fill and has_stroke and style.opacity < 1:
+        target = Canvas(canvas.width, canvas.height)
+        opacity = 1.0
+    else:
+        target = canvas
+        opacity = style.opacity
+
+    # Render the combined path fill
+    if has_fill:
+
+        contours = [
+            transform_points(
+                subpath.points,
+                matrix
+            )
+            for subpath in subpaths
+        ]
+
+        for x, y in compound_polygon_pixels(
+            target,
+            contours
+        ):
+            target.blend_pixel(
+                x,
+                y,
+                style.fill,
+                style.fill_opacity * opacity
+            )
+
+    # Render all path strokes
+    if has_stroke:
+
+        pixels = set()
+
+        for subpath in subpaths:
+
+            for region in stroke_regions(
+                subpath.points,
+                style,
+                subpath.closed,
+                scale
+            ):
+
+                transformed = transform_points(
+                    region,
+                    matrix
+                )
+
+                pixels.update(
+                    polygon_pixels(
+                        target,
+                        transformed
+                    )
+                )
+
+        for x, y in pixels:
+            target.blend_pixel(
+                x,
+                y,
+                style.stroke,
+                style.stroke_opacity * opacity
+            )
+
+    # Apply overall path opacity
+    if target is not canvas:
+
+        for y in range(canvas.height):
+            for x in range(canvas.width):
+
+                canvas.blend_pixel(
+                    x,
+                    y,
+                    target.get_pixel(x, y),
+                    style.opacity
+                )
+
 def render_shape(
     canvas: Canvas,
     shape: Shape,
@@ -732,6 +889,10 @@ def render_shape(
                         shape.style.opacity
                     )
 
+        return
+
+    if isinstance(shape, Path):
+        draw_path(canvas, shape, matrix)
         return
 
     if matrix != Matrix():
