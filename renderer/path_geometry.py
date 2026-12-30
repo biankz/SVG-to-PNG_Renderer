@@ -1,109 +1,193 @@
 from dataclasses import dataclass
-
 from parser.models import Path
 from .geometry import Point
+import math
 
 @dataclass
 class Subpath:
     points: list[Point]
     closed: bool = False
 
-def path_to_subpaths(path: Path) -> list[Subpath]:
+def midpoint(p1: Point, p2: Point) -> Point:
+    return (
+        (p1[0] + p2[0]) / 2,
+        (p1[1] + p2[1]) / 2
+    )
+
+def reflect_point(
+    point: Point,
+    center: Point
+) -> Point:
+    return (
+        2 * center[0] - point[0],
+        2 * center[1] - point[1]
+    )
+
+def flatten_quadratic(
+    start: Point,
+    control: Point,
+    end: Point,
+    tolerance: float = 0.25
+) -> list[Point]:
+
+    points = []
+
+    def subdivide(p0, p1, p2, depth):
+        middle = midpoint(p0, p2)
+
+        distance = math.hypot(
+            p1[0] - middle[0],
+            p1[1] - middle[1]
+        )
+
+        if distance <= 2 * tolerance or depth >= 16:
+            points.append(p2)
+            return
+
+        p01 = midpoint(p0, p1)
+        p12 = midpoint(p1, p2)
+        p012 = midpoint(p01, p12)
+
+        subdivide(p0, p01, p012, depth + 1)
+        subdivide(p012, p12, p2, depth + 1)
+
+    subdivide(start, control, end, 0)
+
+    return points
+
+def path_to_subpaths(
+    path: Path,
+    tolerance: float = 0.25
+) -> list[Subpath]:
+
     subpaths = []
 
-    current_x = 0.0
-    current_y = 0.0
-
+    current = (0.0, 0.0)
     active = None
 
-    for instruction in path.commands:
+    last_quadratic_control = None
 
-        command = instruction.command
-        args = instruction.args
+    for command in path.commands:
 
-        relative = command.islower()
-        operation = command.upper()
+        name = command.command.upper()
+        relative = command.command.islower()
+        args = command.args
 
-        # Move to
-        if operation == "M":
+        x, y = current
 
-            x, y = args
-
+        def resolve(px, py):
             if relative:
-                x += current_x
-                y += current_y
+                return x + px, y + py
 
-            current_x = x
-            current_y = y
+            return px, py
+
+        if name not in ("Q", "T"):
+            last_quadratic_control = None
+
+        if name == "M":
+
+            current = resolve(args[0], args[1])
 
             active = Subpath(
-                points=[(current_x, current_y)]
+                points=[current]
             )
 
             subpaths.append(active)
 
             continue
 
-        # Close path
-        if operation == "Z":
+        if name == "Z":
 
             if active is not None:
                 active.closed = True
-
-                current_x, current_y = active.points[0]
-
+                current = active.points[0]
                 active = None
 
             continue
 
-        # Continue drawing after a closed subpath
         if active is None:
-
             active = Subpath(
-                points=[(current_x, current_y)]
+                points=[current]
             )
 
             subpaths.append(active)
 
-        # Line to
-        if operation == "L":
+        if name == "L":
 
-            x, y = args
+            current = resolve(args[0], args[1])
 
-            if relative:
-                x += current_x
-                y += current_y
+        elif name == "H":
 
-            current_x = x
-            current_y = y
+            current = (
+                x + args[0] if relative else args[0],
+                y
+            )
 
-        # Horizontal line
-        elif operation == "H":
+        elif name == "V":
 
-            x = args[0]
+            current = (
+                x,
+                y + args[0] if relative else args[0]
+            )
 
-            if relative:
-                x += current_x
+        elif name == "Q":
 
-            current_x = x
+            control = resolve(
+                args[0],
+                args[1]
+            )
 
-        # Vertical line
-        elif operation == "V":
+            end = resolve(
+                args[2],
+                args[3]
+            )
 
-            y = args[0]
+            active.points.extend(
+                flatten_quadratic(
+                    current,
+                    control,
+                    end,
+                    tolerance
+                )
+            )
 
-            if relative:
-                y += current_y
+            current = end
+            last_quadratic_control = control
 
-            current_y = y
+            continue
+
+        elif name == "T":
+
+            if last_quadratic_control is None:
+                control = current
+
+            else:
+                control = reflect_point(
+                    last_quadratic_control,
+                    current
+                )
+
+            end = resolve(args[0], args[1])
+
+            active.points.extend(
+                flatten_quadratic(
+                    current,
+                    control,
+                    end,
+                    tolerance
+                )
+            )
+
+            current = end
+            last_quadratic_control = control
+
+            continue
 
         else:
             raise ValueError(
-                f"Unsupported path command: {command}"
+                f"Unsupported path command: {name}"
             )
 
-        active.points.append(
-            (current_x, current_y)
-        )
+        active.points.append(current)
 
     return subpaths

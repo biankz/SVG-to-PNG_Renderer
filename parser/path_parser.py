@@ -16,7 +16,9 @@ COMMAND_ARGUMENTS = {
     "L": 2,
     "H": 1,
     "V": 1,
-    "Z": 0
+    "Z": 0,
+    "Q": 4,
+    "T": 2,
 }
 
 def tokenize_path(

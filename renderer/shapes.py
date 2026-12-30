@@ -741,11 +741,19 @@ def draw_path(
     if matrix.determinant() == 0:
         return
 
-    subpaths = path_to_subpaths(path)
+    scale = math.hypot(
+        matrix.a,
+        matrix.b,
+        matrix.c,
+        matrix.d
+    )
 
     subpaths = [
         subpath
-        for subpath in subpaths
+        for subpath in path_to_subpaths(
+            path,
+            tolerance=0.25 / max(1.0, scale)
+        )
         if len(subpath.points) >= 2
     ]
 
